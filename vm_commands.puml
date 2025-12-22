@@ -1,0 +1,250 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+top to bottom direction
+
+skinparam nodesep 20
+skinparam ranksep 25
+
+abstract class Command {
+    # model: Model&
+    # multiplier: int
+    __
+    + {abstract} execute(): void
+    + {abstract} newChange(): bool
+    + pushToUndoStack(): bool
+    + {abstract} createRepeatable(multiplier: int): unique_ptr<Command>
+    + createRepeatable(): unique_ptr<Command>
+}
+
+package "editing" {
+    class InsertTextCommand {
+        - text: string
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class BackspaceCommand {
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class InsertSessionEndCommand {
+        - insertedText: string
+        - cursorMove: optional<CursorMove>
+        __
+        + execute(): void
+        + newChange(): bool
+        + pushToUndoStack(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class OpenLineCommand {
+        - above: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class PasteCommand {
+        - after: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class EraseCharCommand {
+        - forward: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class JoinLinesCommand {
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class SubstituteCommand {
+        - isLinewise: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class OperatorCommand {
+        - opKind: OperatorKind
+        - motion: SimpleMotionKind
+        - linewise: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    InsertTextCommand -[hidden]down-> BackspaceCommand
+    BackspaceCommand -[hidden]down-> InsertSessionEndCommand
+    InsertSessionEndCommand -[hidden]down-> OpenLineCommand
+    OpenLineCommand -[hidden]down-> PasteCommand
+    PasteCommand -[hidden]down-> EraseCharCommand
+    EraseCharCommand -[hidden]down-> JoinLinesCommand
+    JoinLinesCommand -[hidden]down-> SubstituteCommand
+    SubstituteCommand -[hidden]down-> OperatorCommand
+}
+
+package "motion" {
+    class SimpleMotionCommand {
+        - kind: SimpleMotionKind
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class FindCharCommand {
+        - targetChar: char
+        - forward: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class RepeatFindCharCommand {
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class SearchCommand {
+        - pattern: string
+        - forward: bool
+        - useLastSearch: bool
+        - reverseLastDirection: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class ScrollCommand {
+        - kind: ScrollKind
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class GoToLineCommand {
+        - lineNum: int
+        __
+        + execute(): void
+        + newChange(): bool
+        + pushToUndoStack(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    SimpleMotionCommand -[hidden]down-> FindCharCommand
+    FindCharCommand -[hidden]down-> RepeatFindCharCommand
+    RepeatFindCharCommand -[hidden]down-> SearchCommand
+    SearchCommand -[hidden]down-> ScrollCommand
+    ScrollCommand -[hidden]down-> GoToLineCommand
+}
+
+package "misc" {
+    class ModeChangeCommand {
+        - kind: ModeKind
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class UndoCommand {
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class RepeatCommand {
+        - invoker: CommandInvoker&
+        __
+        + execute(): void
+        + newChange(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class FileInfoCommand {
+        + execute(): void
+        + newChange(): bool
+        + pushToUndoStack(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class QuitCommand {
+        - force: bool
+        __
+        + execute(): void
+        + newChange(): bool
+        + pushToUndoStack(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class WriteCommand {
+        - outputFileName: string
+        __
+        + execute(): void
+        + newChange(): bool
+        + pushToUndoStack(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    class WriteQuitCommand {
+        + execute(): void
+        + newChange(): bool
+        + pushToUndoStack(): bool
+        + createRepeatable(multiplier: int): unique_ptr<Command>
+    }
+
+    ModeChangeCommand -[hidden]down-> UndoCommand
+    UndoCommand -[hidden]down-> RepeatCommand
+    RepeatCommand -[hidden]down-> FileInfoCommand
+    FileInfoCommand -[hidden]down-> QuitCommand
+    QuitCommand -[hidden]down-> WriteCommand
+    WriteCommand -[hidden]down-> WriteQuitCommand
+}
+
+Command <|-- InsertTextCommand
+Command <|-- BackspaceCommand
+Command <|-- InsertSessionEndCommand
+Command <|-- OpenLineCommand
+Command <|-- PasteCommand
+Command <|-- EraseCharCommand
+Command <|-- JoinLinesCommand
+Command <|-- SubstituteCommand
+Command <|-- OperatorCommand
+
+Command <|-- SimpleMotionCommand
+Command <|-- FindCharCommand
+Command <|-- RepeatFindCharCommand
+Command <|-- SearchCommand
+Command <|-- ScrollCommand
+Command <|-- GoToLineCommand
+
+Command <|-- ModeChangeCommand
+Command <|-- UndoCommand
+Command <|-- RepeatCommand
+Command <|-- FileInfoCommand
+Command <|-- QuitCommand
+Command <|-- WriteCommand
+Command <|-- WriteQuitCommand
+
+@enduml

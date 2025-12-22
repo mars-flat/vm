@@ -1,0 +1,276 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+class NcursesContext
+
+abstract class Observer {
+    + {abstract} update(): void
+    + resize(lines: int, cols: int): void
+}
+
+class Subject {
+    - observers: vector<Observer*>
+    __
+    + notifyObservers(): void
+    + notifyResize(lines: int, cols: int): void
+    + attachObserver(obs: Observer*): void
+    + detachObserver(obs: Observer*): void
+}
+
+' a Subject has an arbitrary number of Observers
+Subject o-- "0..*" Observer
+
+class DocumentBuffer {
+    - buffer: vector<string>
+    - documentCursor: Position
+    - mode: Mode
+    - hasUnsavedEdits: bool
+    - wasLastCharSearchForward: bool
+    - lastCharSearch: optional<char>
+    - wasLastPatternSearchForward: bool
+    - lastPatternSearch: optional<string>
+    - clipboard: optional<string>
+    - wasLastYankLinewise: bool
+    - verticalMovementStartColumn: optional<int>
+    __
+    + validateCursorPosition(): void
+    + clampCursorOnEditModeExit(): void
+
+    + left(count: int): Position
+    + right(count: int): Position
+    + up(count: int): Position
+    + down(count: int): Position
+    + startOfNextWord(count: int): Position
+    + startOfPrevWord(count: int): Position
+    + lineFirstNonBlank(): Position
+    + lineStart(): Position
+    + lineEnd(): Position
+    + matchingParen(): Position
+    + firstLineStart(): Position
+    + lastLineStart(): Position
+    + charOnLine(c: char, forward: bool, count: int): optional<Position>
+    + lastCharSearchMovement(count: int): optional<Position>
+    + nextPattern(pattern: string, forward: bool): optional<Position>
+    + startOfLine(lineNum: int): Position
+
+    + moveCursorLeft(multiplier: int = 1): void
+    + moveCursorRight(multiplier: int = 1): void
+    + moveCursorUp(multiplier: int = 1): void
+    + moveCursorDown(multiplier: int = 1): void
+    + moveCursorToStartOfNextWord(multiplier: int = 1): void
+    + moveCursorToStartOfPrevWord(multiplier: int = 1): void
+    + moveCursorToLineFirstNonBlank(): void
+    + moveCursorToLineStart(): void
+    + moveCursorToLineEnd(): void
+    + moveCursorToMatchingParen(): void
+    + moveCursorToFirstLineStart(): void
+    + moveCursorToLastLineStart(): void
+    + moveCursorToNextCharOnLine(c: char, multiplier: int = 1): bool
+    + moveCursorToPrevCharOnLine(c: char, multiplier: int = 1): bool
+    + repeatLastCharSearchMovement(multiplier: int): bool
+    + moveCursorToNextPattern(pattern: string, multiplier: int = 1): SearchResult
+    + moveCursorToPrevPattern(pattern: string, multiplier: int = 1): SearchResult
+    + lastPatternSearchMovement(): SearchResult
+    + reverseLastPatternSearchMovement(): SearchResult
+    + moveCursorToStartOfLine(lineNum: int): void
+
+    + insertTextAtCursor(text: string_view): void
+    + replaceTextStartingAtCursor(text: string_view): bool
+    + joinCursorLineWithNextLine(): void
+    + joinCursorLineWithPreviousLine(): void
+    + joinLinesWithSpaceNormalization(count: int): void
+    + eraseRange(r: Range): string
+    + yankRange(r: Range): string
+
+    + createSnapshot(): DocumentSnapshot
+    + restoreFromSnapshot(snapshot: DocumentSnapshot): void
+}
+
+class DocumentHistory {
+    - undoStack: vector<DocumentSnapshot>
+    __
+    + saveSnapshot(): void
+    + undo(): bool
+    + clearAll(): void
+}
+
+class FileIO {
+    - fileName: string
+    - newFile: bool
+    - readOnly: bool
+    __
+    + saveAs(outputFileName: string): FileWriteResult
+    + save(): FileWriteResult
+    + load(inputFileName: string): FileReadResult
+}
+
+class BottomBar {
+    - prefix: string
+    - text: string
+    - cursorPosition: int
+    - errorText: bool
+    - boldText: bool
+    __
+    + setCursorPosition(position: int): void
+    + reset(): void
+    + setCommandLine(newPrefix: string, newText: string): void
+    + setStatusMessage(msg: string, isBold: bool, isError: bool): void
+}
+
+class DocumentLayout {
+    - viewportLines: int
+    - viewportCols: int
+    - topDocumentLine: int
+    __
+    + ensureCursorVisible(): Position
+    + scrollByVisualLines(delta: int): void
+    + scrollPageDown(): void
+    + scrollPageUp(): void
+    + scrollHalfPageDown(): void
+    + scrollHalfPageUp(): void
+}
+
+class SyntaxHighlighter {
+    - keywords: unordered_set<string>
+    - preprocessor_directives: unordered_set<string>
+    __
+    + tokenizeDocument(lines: vector<string>): vector<vector<Token>>
+}
+
+class Model {
+    - shouldQuit: bool
+    - isCppFile: bool
+    __
+    + notifyObserversTemp(): void
+    + notifyResize(lines: int, cols: int): void
+    + requestQuit(): void
+}
+
+Subject <|-- Model
+Model *-- DocumentBuffer
+Model *-- DocumentHistory
+Model *-- FileIO
+Model *-- BottomBar
+Model *-- DocumentLayout
+
+abstract class View {
+    # model: Model&
+    # win: WINDOW*
+    # windowLines: int
+    # windowColumns: int
+    # topmostLine: int
+    # leftmostColumn: int
+    __
+    + update(): void
+    + resize(lines: int, cols: int): void
+    + {abstract} render(): void
+}
+
+Observer <|-- View
+View o-- Model
+
+class DocumentView {
+    - viewportLines: int
+    - viewportCols: int
+    __
+    + render(): void
+    + resize(lines: int, cols: int): void
+}
+
+class StatusView {
+    + render(): void
+    + resize(lines: int, cols: int): void
+}
+
+View <|-- DocumentView
+View <|-- StatusView
+DocumentView *-- SyntaxHighlighter
+
+abstract class CommandFactory {
+    + {abstract} feed(m: Model, key: int): unique_ptr<Command>
+    + {abstract} isComplete(): bool
+}
+
+class CommandInvoker {
+    - lastChange: unique_ptr<Command>
+    __
+    + runCommand(cmd: unique_ptr<Command>): void
+    + repeatLast(count: int = 1): void
+}
+
+class CommandParser {
+    - multiplierBuffer: optional<int>
+    - currentFactory: unique_ptr<CommandFactory>
+    __
+    + parseCommand(key: int): unique_ptr<Command>
+}
+
+class Controller {
+    + run(): void
+}
+
+class VM {
+    + run(): void
+}
+
+VM *-- NcursesContext
+VM *-- Model
+VM *-- Controller
+VM *-- DocumentView
+VM *-- StatusView
+
+Controller o-- Model
+Controller *-- CommandInvoker
+Controller *-- CommandParser
+CommandParser o-- Model
+CommandParser o-- CommandInvoker
+
+class CommandModeFactory {
+    - buffer: string
+    - complete: bool
+    __
+    + feed(m: Model, key: int): unique_ptr<Command>
+}
+
+class InsertModeFactory {
+    - insertedText: string
+    - initialSnapshotSaved: bool
+    - complete: bool
+    __
+    + feed(m: Model, key: int): unique_ptr<Command>
+}
+
+class OperatorCommandFactory {
+    - opKind: OperatorKind
+    - opChar: int
+    - operatorMultiplier: int
+    - motionMultiplier: optional<int>
+    - complete: bool
+    __
+    + feed(m: Model, key: int): unique_ptr<Command>
+}
+
+class SearchModeFactory {
+    - buffer: string
+    - complete: bool
+    - searchForward: bool
+    __
+    + feed(m: Model, key: int): unique_ptr<Command>
+}
+
+class FindCharCommandFactory {
+    - forward: bool
+    - multiplier: int
+    - complete: bool
+    __
+    + feed(m: Model, key: int): unique_ptr<Command>
+}
+
+CommandFactory <|-- CommandModeFactory
+CommandFactory <|-- InsertModeFactory
+CommandFactory <|-- OperatorCommandFactory
+CommandFactory <|-- SearchModeFactory
+CommandFactory <|-- FindCharCommandFactory
+
+@enduml
